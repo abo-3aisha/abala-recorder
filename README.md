@@ -86,7 +86,7 @@ git pull
 
 | Session type | Backend | What to expect |
 |---|---|---|
-| **Wayland** (`auto` default on Wayland) | `xdg-desktop-portal` ScreenCast + PipeWire + GStreamer (`abala-portal.py`) | Your desktop's **system screen/window picker** pops up on the first recording. Pick a monitor or window and click Share. Abala caches a permission token in `$XDG_RUNTIME_DIR/abala-portal-restore-<uid>` (permissions `0600`) so pause/resume and next recordings reuse it instead of asking every time. |
+| **Wayland** (`auto` default on Wayland) | `xdg-desktop-portal` ScreenCast + PipeWire + GStreamer (`abala-portal.py`) | Your desktop's **system monitor picker** pops up on the first recording (source type is monitor/display capture; window-only selection isn't enabled yet). Pick a display and click Share. Abala caches a permission token in `$XDG_RUNTIME_DIR/abala-portal-restore-<uid>` (permissions `0600`) so pause/resume and next recordings reuse it instead of asking every time. |
 | **X11** (`auto` on X11, or `ABLA_CAPTURE_SOURCE=x11`) | `ffmpeg -f x11grab` | Starts immediately with **no prompt**, captures the root X display and scales to the resolution you chose. |
 
 Things to know on **Wayland**:
