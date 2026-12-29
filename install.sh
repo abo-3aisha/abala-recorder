@@ -157,9 +157,17 @@ if [ "$build_deps_missing" -eq 1 ] || [ "$runtime_missing" -eq 1 ]; then
             DSUDO=""
             [ "$(id -u)" -ne 0 ] && DSUDO="sudo"
             case "$PM" in
-                apt-get) $DSUDO apt-get update && $DSUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y $PKGS ;;
-                dnf)     $DSUDO dnf install -y $PKGS ;;
-                pacman)  $DSUDO pacman -Sy --needed --noconfirm $PKGS ;;
+                apt-get)
+                    $DSUDO apt-get update && {
+                        $DSUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y $PKGS gstreamer1.0-pipewire ||
+                        $DSUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y $PKGS
+                    } ;;
+                dnf)
+                    $DSUDO dnf install -y $PKGS pipewire-gstreamer ||
+                    $DSUDO dnf install -y $PKGS ;;
+                pacman)
+                    $DSUDO pacman -Sy --needed --noconfirm $PKGS gst-plugin-pipewire ||
+                    $DSUDO pacman -Sy --needed --noconfirm $PKGS ;;
                 zypper)  $DSUDO zypper --non-interactive install $PKGS ;;
                 apk)     $DSUDO apk add $PKGS ;;
             esac

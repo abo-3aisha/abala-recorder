@@ -17,6 +17,8 @@
  * - Clean stop on SIGINT/SIGTERM/SIGHUP (or parent death -> SIGTERM):
  *   stops and reaps the producer, closes our pipe write end so the consumer
  *   sees clean EOF and writes a valid trailer, then reaps the consumer.
+ * - Also stops cleanly if the producer exits on its own (e.g. user clicks the
+ *   desktop's "Stop sharing" button -> portal Closed signal, or x11grab error).
  */
 
 #define _GNU_SOURCE
@@ -287,30 +289,45 @@ int main(int argc, char **argv) {
 
     int consumer_status = 0;
     int consumer_done = 0;
+    int prod_status = 0;
+    int prod_reaped = 0;
     while (!g_stop && !consumer_done) {
         pid_t r = waitpid(cons_pid, &consumer_status, WNOHANG);
         if (r == cons_pid || (r < 0 && errno == ECHILD)) {
             consumer_done = 1;
             break;
         }
+        r = waitpid(prod_pid, &prod_status, WNOHANG);
+        if (r == prod_pid || (r < 0 && errno == ECHILD)) {
+            /* Producer ended on its own (e.g. portal Closed from desktop's
+               "Stop sharing", or capture backend error). Close raw pipe so
+               consumer muxes what was captured and exits cleanly. */
+            prod_reaped = 1;
+            g_stop = 1;
+            break;
+        }
         usleep(50000);
     }
 
-    /* Stop producer process group and reap it. */
-    kill(-prod_pid, SIGTERM);
-    kill(prod_pid, SIGTERM);
-    long long pend = now_ms() + 600;
-    int prod_status = 0;
-    int prod_reaped = 0;
-    while (now_ms() < pend) {
-        pid_t r = waitpid(prod_pid, &prod_status, WNOHANG);
-        if (r == prod_pid || (r < 0 && errno == ECHILD)) { prod_reaped = 1; break; }
-        usleep(10000);
-    }
+    /* Stop producer process group and reap it (if not already reaped). */
     if (!prod_reaped) {
+        kill(-prod_pid, SIGTERM);
+        kill(prod_pid, SIGTERM);
+        long long pend = now_ms() + 600;
+        while (now_ms() < pend) {
+            pid_t r = waitpid(prod_pid, &prod_status, WNOHANG);
+            if (r == prod_pid || (r < 0 && errno == ECHILD)) { prod_reaped = 1; break; }
+            usleep(10000);
+        }
+        if (!prod_reaped) {
+            kill(-prod_pid, SIGKILL);
+            kill(prod_pid, SIGKILL);
+            while (waitpid(prod_pid, &prod_status, 0) < 0 && errno == EINTR) {}
+            prod_reaped = 1;
+        }
+    } else {
+        /* Leader already reaped; clean up any orphaned members of its group. */
         kill(-prod_pid, SIGKILL);
-        kill(prod_pid, SIGKILL);
-        while (waitpid(prod_pid, &prod_status, 0) < 0 && errno == EINTR) {}
     }
 
     /* Deliver clean EOF to the consumer wrapper so it muxes and exits. */
